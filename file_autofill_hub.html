@@ -583,10 +583,11 @@
   </div>
 
   <script>
-    const { WIKI_BASE, ITEMS, GIF_TYPES } = window.MM_CONFIG;
+    const { WIKI_BASE, GIF_TYPES } = window.MM_CONFIG;
     const { fetchWiki, fetchWikiChunks, escapeHtml, flashButtonText, renderNav, syncConfigFromLuaModule } = window.MM_API;
 
     const getCharacters = () => window.MM_CONFIG.CHARACTERS || [];
+    const getItems = () => window.MM_CONFIG.ITEMS || [];
     const getFileTypes = () => window.MM_CONFIG.FILE_TYPES || GIF_TYPES;
 
     const MODES = {
@@ -611,6 +612,7 @@
         }),
         parseTemplate: (rawText) => {
           const charsList = getCharacters();
+          const itemsList = getItems();
           const fileTypesList = getFileTypes();
           const chars = [];
           const items = [];
@@ -626,7 +628,7 @@
             if (/^char[1-5]$/.test(key) && charsList.includes(val) && !chars.includes(val)) {
               chars.push(val);
             }
-            if (/^item[1-4]$/.test(key) && ITEMS.includes(val) && !items.includes(val)) {
+            if (/^item[1-4]$/.test(key) && itemsList.includes(val) && !items.includes(val)) {
               items.push(val);
             }
             if (key === 'type' && val) {
@@ -648,9 +650,10 @@
         },
         buildTemplate: (d) => {
           const charsList = getCharacters();
+          const itemsList = getItems();
           const fileTypesList = getFileTypes();
           const cleanChars = d.chars.filter(c => charsList.includes(c)).slice(0, 5);
-          const cleanItems = d.items.filter(it => ITEMS.includes(it)).slice(0, 4);
+          const cleanItems = d.items.filter(it => itemsList.includes(it)).slice(0, 4);
           const cleanTypes = d.types.filter(t => fileTypesList.includes(t));
           const typeValue = cleanTypes.length > 0 ? cleanTypes.join(', ') : 'Other';
 
@@ -755,7 +758,7 @@
 
       if (currentMode === 'files') {
         charsList.forEach(c => { html += `<span class="brush-chip" onclick="selectBrush('chars', '${c}', this)">${c}</span>`; });
-        ITEMS.forEach(it => { html += `<span class="brush-chip" onclick="selectBrush('items', '${it}', this)">${it}</span>`; });
+        getItems().forEach(it => { html += `<span class="brush-chip" onclick="selectBrush('items', '${it}', this)">${it}</span>`; });
         getFileTypes().forEach(t => { html += `<span class="brush-chip" onclick="selectBrush('types', '${t}', this)">${t}</span>`; });
       } else {
         charsList.forEach(c => { html += `<span class="brush-chip" onclick="selectBrush('casters', '${c}', this)">${c}</span>`; });
@@ -938,7 +941,7 @@
 
       if (currentMode === 'files') {
         const charsChips = charsList.map(c => `<span class="tag-chip ${fileData.chars.includes(c) ? 'active' : ''}" onclick="toggleTag(${fileIndex}, 'chars', '${c}', 5)">${c}</span>`).join('');
-        const itemsChips = ITEMS.map(it => `<span class="tag-chip ${fileData.items.includes(it) ? 'active' : ''}" onclick="toggleTag(${fileIndex}, 'items', '${it}', 4)">${it}</span>`).join('');
+        const itemsChips = getItems().map(it => `<span class="tag-chip ${fileData.items.includes(it) ? 'active' : ''}" onclick="toggleTag(${fileIndex}, 'items', '${it}', 4)">${it}</span>`).join('');
         const typesChips = getFileTypes().map(t => `<span class="tag-chip ${fileData.types.includes(t) ? 'active' : ''}" onclick="toggleFileType(${fileIndex}, '${t}')">${t}</span>`).join('');
         return `
           <div class="tags-row"><span class="tag-label">Chars:</span>${charsChips}</div>
@@ -970,11 +973,12 @@
     function renderFilesList() {
       const cfg = getModeCfg();
       const bodyEl = document.getElementById('monitor-body');
+      const fallbackSvg = `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='280' height='180'><rect width='100%' height='100%' fill='%231a1a26'/><text x='50%' y='50%' fill='%236e6789' font-size='12' text-anchor='middle' dominant-baseline='central'>${encodeURIComponent(cfg.noPreviewText)}</text></svg>`;
       let cardsHtml = '';
 
       loadedFilesData.forEach((file, index) => {
         const codeStr = cfg.buildTemplate(file.data);
-        const fallbackSvg = `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='280' height='180'><rect width='100%' height='100%' fill='%231a1a26'/><text x='50%' y='50%' fill='%236e6789' font-size='12' text-anchor='middle' dominant-baseline='central'>${encodeURIComponent(cfg.noPreviewText)}</text></svg>`;
+        const imgSrc = file.url || fallbackSvg;
 
         cardsHtml += `
           <div class="file-card">
@@ -983,7 +987,7 @@
               <button class="btn-skip" onclick="removeCard(${index})" title="Skip this file for now">✕ Skip</button>
             </div>
             <div class="file-preview-container" onclick="applyBrushToCard(${index})">
-              <img src="${file.url}" class="file-preview" alt="preview" onerror="this.src='${fallbackSvg}'">
+              <img src="${imgSrc}" class="file-preview" alt="preview" onerror="if(this.src!==this.dataset.fb){this.src=this.dataset.fb;}" data-fb="${fallbackSvg}">
             </div>
             <div class="tags-palette" id="tags-${index}">
               ${buildTagsRowsHtml(index, file.data)}
@@ -1169,7 +1173,9 @@
 
     window.onload = async () => {
       renderNav('tools-nav');
-      await syncConfigFromLuaModule();
+      if (typeof syncConfigFromLuaModule === 'function') {
+        await syncConfigFromLuaModule();
+      }
       initBrushPalette();
     };
   </script>

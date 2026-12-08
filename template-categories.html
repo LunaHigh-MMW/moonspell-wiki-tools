@@ -10,7 +10,7 @@
   <script src="wiki-api.js"></script>
   <style>
     .hud-menu {
-      width: 310px;
+      width: 320px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -235,6 +235,10 @@
         <span class="title">Outside Category:Templates</span>
         <span class="status-badge loading" id="badge-nonstandard">...</span>
       </div>
+      <div class="menu-item" id="tab-docmissing" onclick="switchCatTab('docmissing')">
+        <span class="title">/doc Missing Doc Category</span>
+        <span class="status-badge loading" id="badge-docmissing">...</span>
+      </div>
       <div class="menu-item" id="tab-home" onclick="switchCatTab('home')">
         <span class="title">Main Page Templates</span>
         <span class="status-badge loading" id="badge-home">...</span>
@@ -267,11 +271,14 @@
     const { WIKI_BASE } = window.MM_CONFIG;
     const { fetchWiki, fetchWikiChunks, getCategoryMembers, escapeHtml, flashButtonText, renderNav } = window.MM_API;
 
+    const TAB_KEYS = ['uncategorized', 'nonstandard', 'docmissing', 'home'];
+
     const state = {
       templateSubcats: [],
       buckets: {
         uncategorized: [],
         nonstandard: [],
+        docmissing: [],
         home: []
       },
       activeTab: 'uncategorized',
@@ -280,12 +287,34 @@
       stagedCategories: {}
     };
 
+    function isDocSubpage(title) {
+      return /\/doc$/i.test(title.trim());
+    }
+
     function isHomeTemplate(title) {
       return /^Template:Moonspell\/Home/i.test(title.trim());
     }
 
     function normalizeCatName(catTitle) {
       return String(catTitle).replace(/^Category:/i, '').replace(/_/g, ' ').trim();
+    }
+
+    function extractIncludeonlyCategories(wikitext) {
+      if (!wikitext) return [];
+      const found = [];
+      const includeRegex = /<includeonly>([\s\S]*?)<\/includeonly>/gi;
+      let incMatch;
+      while ((incMatch = includeRegex.exec(wikitext)) !== null) {
+        const catRegex = /\[\[\s*Category\s*:\s*([^\]|]+)/gi;
+        let catMatch;
+        while ((catMatch = catRegex.exec(incMatch[1])) !== null) {
+          const clean = normalizeCatName(catMatch[1]);
+          if (clean && !found.some(existing => existing.toLowerCase() === clean.toLowerCase())) {
+            found.push(clean);
+          }
+        }
+      }
+      return found;
     }
 
     async function loadTemplateCategoryDefinitions() {
@@ -348,7 +377,7 @@
     }
 
     function updateBadges() {
-      ['uncategorized', 'nonstandard', 'home'].forEach(key => {
+      TAB_KEYS.forEach(key => {
         const count = state.buckets[key].length;
         const badge = document.getElementById(`badge-${key}`);
         if (!badge) return;
@@ -396,6 +425,23 @@
         .map(c => `- Category:${c.name}: ${c.description}`)
         .join('\n');
 
+      if (isDocSubpage(title)) {
+        return [
+          'You are a MediaWiki template documentation assistant for the Moonspell Magic Wiki.',
+          `Review the documentation subpage "${title}" and provide the missing documentation category tag.`,
+          '',
+          'Rules:',
+          '1. Documentation subpages (/doc) must include [[Category:Template documentation]] inside <noinclude>...</noinclude>.',
+          '2. Template categories should be placed inside <includeonly>[[Category:...]]</includeonly> so they apply to the parent template.',
+          '3. Return only the recommended category markup.',
+          '',
+          'Current /doc Wikitext:',
+          '```wikitext',
+          wikitext,
+          '```'
+        ].join('\n');
+      }
+
       return [
         'You are a MediaWiki template categorization assistant for the Moonspell Magic Wiki.',
         `Analyze the template "${title}" and choose the most accurate category or categories from the allowed list below.`,
@@ -405,7 +451,7 @@
         '',
         'Rules:',
         '1. Prefer existing subcategories under Category:Templates.',
-        '2. Wrap category tags in <includeonly>...</includeonly> if placed inside a template.',
+        '2. Wrap category tags in <includeonly>...</includeonly> when placed in a /doc subpage.',
         '3. If the template is a Main Page component (Moonspell/Home*), use Category:Main Page templates.',
         '4. Return only the recommended [[Category:...]] lines and a brief 1-line reason.',
         '',
@@ -448,6 +494,7 @@
       const titlesMap = {
         uncategorized: `Uncategorized Templates (${items.length})`,
         nonstandard: `Templates Missing Category:Templates Subcategory (${items.length})`,
+        docmissing: `/doc Pages Missing Category:Template documentation (${items.length})`,
         home: `Main Page Templates (${items.length})`
       };
       titleEl.textContent = titlesMap[state.activeTab] || 'Template Categorization Monitor';
@@ -518,7 +565,9 @@
       } else {
         entries.forEach(([title, cats], idx) => {
           const safeTitle = title.replace(/"/g, '\\"');
-          const block = `<includeonly>\\n${cats.join('\\n')}\\n</includeonly>`.replace(/"/g, '\\"');
+          const block = isDocSubpage(title)
+            ? `<noinclude>\\n${cats.join('\\n')}\\n</noinclude>`.replace(/"/g, '\\"')
+            : `<includeonly>\\n${cats.join('\\n')}\\n</includeonly>`.replace(/"/g, '\\"');
           const kw = idx === 0 ? 'if' : 'else if';
           code += `        ${kw} (ArticleTitle.Equals("${safeTitle}", StringComparison.OrdinalIgnoreCase))\n`;
           code += '        {\n';
@@ -553,8 +602,15 @@
       const allTemplateTitles = await getAllTemplateTitles();
       const pagesMap = await fetchWikiChunks(allTemplateTitles, {
         action: 'query',
-        prop: 'categories',
-        cllimit: 50
+        prop: 'categories|revisions',
+        cllimit: 50,
+        rvprop: 'content',
+        rvslots: 'main'
+      });
+
+      const titleToPage = new Map();
+      Object.values(pagesMap).forEach(p => {
+        if (p && p.title) titleToPage.set(p.title, p);
       });
 
       const allowedSet = new Set(state.templateSubcats.map(c => c.name.toLowerCase()));
@@ -562,35 +618,63 @@
 
       const uncategorized = [];
       const nonstandard = [];
+      const docmissing = [];
       const home = [];
 
       allTemplateTitles.forEach(title => {
-        const pageObj = Object.values(pagesMap).find(p => p.title === title);
-        const rawCats = ((pageObj && pageObj.categories) || [])
-          .map(c => normalizeCatName(c.title))
-          .filter(c => c.toLowerCase() !== 'template documentation');
+        const pageObj = titleToPage.get(title);
+        const rawCats = ((pageObj && pageObj.categories) || []).map(c => normalizeCatName(c.title));
+        const wikitext =
+          (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0].slots && pageObj.revisions[0].slots.main && pageObj.revisions[0].slots.main['*']) ||
+          (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0]['*']) ||
+          '';
 
-        if (isHomeTemplate(title)) {
-          const hasMainPageCat = rawCats.some(c => c.toLowerCase() === 'main page templates');
-          if (!hasMainPageCat) {
-            home.push({ title, categories: rawCats });
+        if (isDocSubpage(title)) {
+          const hasDocCat = rawCats.some(c => c.toLowerCase() === 'template documentation');
+          if (!hasDocCat) {
+            docmissing.push({ title, categories: rawCats });
           }
           return;
         }
 
-        if (rawCats.length === 0) {
-          uncategorized.push({ title, categories: rawCats });
+        const docPageObj = titleToPage.get(`${title}/doc`);
+        const docWikitext =
+          (docPageObj && docPageObj.revisions && docPageObj.revisions[0] && docPageObj.revisions[0].slots && docPageObj.revisions[0].slots.main && docPageObj.revisions[0].slots.main['*']) ||
+          (docPageObj && docPageObj.revisions && docPageObj.revisions[0] && docPageObj.revisions[0]['*']) ||
+          '';
+        const docIncludeonlyCats = extractIncludeonlyCategories(docWikitext);
+
+        const effectiveCats = [...rawCats];
+        docIncludeonlyCats.forEach(cat => {
+          if (!effectiveCats.some(existing => existing.toLowerCase() === cat.toLowerCase())) {
+            effectiveCats.push(cat);
+          }
+        });
+
+        const filteredCats = effectiveCats.filter(c => c.toLowerCase() !== 'template documentation');
+
+        if (isHomeTemplate(title)) {
+          const hasMainPageCat = filteredCats.some(c => c.toLowerCase() === 'main page templates');
+          if (!hasMainPageCat) {
+            home.push({ title, categories: filteredCats });
+          }
           return;
         }
 
-        const hasAllowedSubcat = rawCats.some(c => allowedSet.has(c.toLowerCase()));
+        if (filteredCats.length === 0) {
+          uncategorized.push({ title, categories: filteredCats });
+          return;
+        }
+
+        const hasAllowedSubcat = filteredCats.some(c => allowedSet.has(c.toLowerCase()));
         if (!hasAllowedSubcat) {
-          nonstandard.push({ title, categories: rawCats });
+          nonstandard.push({ title, categories: filteredCats });
         }
       });
 
       state.buckets.uncategorized = uncategorized;
       state.buckets.nonstandard = nonstandard;
+      state.buckets.docmissing = docmissing;
       state.buckets.home = home;
 
       updateBadges();

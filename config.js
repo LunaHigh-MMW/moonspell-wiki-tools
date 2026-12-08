@@ -57,5 +57,6 @@ window.MM_CONFIG = {
     { label: 'Autofill Hub', href: 'file_autofill_hub.html' },
     { label: 'Gallery Sorter', href: 'gallery-sorter.html' },
     { label: 'Chrono Builder', href: 'wiki-chronogallery-builder.html' },
+    { label: 'Template Categories', href: 'template-categories.html' },
   ]
 };

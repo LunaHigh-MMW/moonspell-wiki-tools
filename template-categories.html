@@ -281,9 +281,9 @@
         docmissing: [],
         home: []
       },
+      wikitextByTitle: new Map(),
       activeTab: 'uncategorized',
       selectedTitle: null,
-      selectedWikitext: '',
       stagedCategories: {}
     };
 
@@ -297,6 +297,14 @@
 
     function normalizeCatName(catTitle) {
       return String(catTitle).replace(/^Category:/i, '').replace(/_/g, ' ').trim();
+    }
+
+    function getRevisionText(pageObj) {
+      return (
+        (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0].slots && pageObj.revisions[0].slots.main && pageObj.revisions[0].slots.main['*']) ||
+        (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0]['*']) ||
+        ''
+      );
     }
 
     function extractIncludeonlyCategories(wikitext) {
@@ -315,6 +323,22 @@
         }
       }
       return found;
+    }
+
+    function extractCategoryHeaderDescription(rawContent) {
+      if (!rawContent) return 'No description set';
+      const headerMatch = rawContent.match(/\{\{\s*Category header\b([\s\S]*?)\}\}/i);
+      if (!headerMatch) return 'No description set';
+
+      const body = headerMatch[1];
+      const descMatch = body.match(/\|\s*description\s*=\s*([\s\S]*?)(?=\n\s*\||$)/i);
+      if (!descMatch) return 'No description set';
+
+      const cleanDesc = descMatch[1]
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      return cleanDesc || 'No description set';
     }
 
     async function loadTemplateCategoryDefinitions() {
@@ -341,18 +365,9 @@
         const pageObj = Object.values(catPages).find(
           p => normalizeCatName(p.title).toLowerCase() === name.toLowerCase()
         );
-        const rawContent =
-          (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0].slots && pageObj.revisions[0].slots.main && pageObj.revisions[0].slots.main['*']) ||
-          (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0]['*']) ||
-          '';
-        const firstLine = rawContent
-          .split('\n')
-          .map(l => l.trim())
-          .find(l => l && !l.startsWith('[[') && !l.startsWith('{{') && !l.startsWith('__'));
-
         return {
           name,
-          description: firstLine ? firstLine.replace(/\[\[|\]\]/g, '') : 'Template category on wiki'
+          description: extractCategoryHeaderDescription(getRevisionText(pageObj))
         };
       });
     }
@@ -391,32 +406,13 @@
       document.querySelectorAll('.menu-item').forEach(el => el.classList.remove('active'));
       const activeEl = document.getElementById(`tab-${tabKey}`);
       if (activeEl) activeEl.classList.add('active');
+      const list = state.buckets[tabKey] || [];
+      state.selectedTitle = list.length > 0 ? list[0].title : null;
       renderMonitor();
     }
 
-    async function selectTemplate(title) {
+    function selectTemplate(title) {
       state.selectedTitle = title;
-      state.selectedWikitext = 'Loading template source...';
-      renderMonitor();
-
-      try {
-        const res = await fetchWiki({
-          action: 'query',
-          titles: title,
-          prop: 'revisions',
-          rvprop: 'content',
-          rvslots: 'main'
-        });
-        const pages = (res.query && res.query.pages) || {};
-        const pageObj = Object.values(pages)[0];
-        state.selectedWikitext =
-          (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0].slots && pageObj.revisions[0].slots.main && pageObj.revisions[0].slots.main['*']) ||
-          (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0]['*']) ||
-          '';
-      } catch (e) {
-        state.selectedWikitext = '';
-      }
-
       renderMonitor();
     }
 
@@ -464,7 +460,8 @@
 
     function copyPrompt(btn) {
       if (!state.selectedTitle) return;
-      const promptText = buildCategorizationPrompt(state.selectedTitle, state.selectedWikitext);
+      const wikitext = state.wikitextByTitle.get(state.selectedTitle) || '';
+      const promptText = buildCategorizationPrompt(state.selectedTitle, wikitext);
       navigator.clipboard.writeText(promptText).then(() => {
         flashButtonText(btn, 'Prompt Copied!');
       });
@@ -508,8 +505,9 @@
         const isSelected = state.selectedTitle === item.title;
         const stagedCount = (state.stagedCategories[item.title] || []).length;
         const catsText = item.categories.length > 0 ? item.categories.join(', ') : 'No categories';
+        const safeJsArg = escapeHtml(JSON.stringify(item.title));
         return `
-          <div class="tpl-card ${isSelected ? 'selected' : ''}" onclick="selectTemplate('${escapeHtml(item.title)}')">
+          <div class="tpl-card ${isSelected ? 'selected' : ''}" onclick='selectTemplate(${safeJsArg})'>
             <div class="tpl-name">${escapeHtml(item.title)}</div>
             <div class="tpl-cats">${escapeHtml(catsText)}${stagedCount ? ` • Staged: ${stagedCount}` : ''}</div>
           </div>
@@ -521,8 +519,9 @@
       ).join('') || '<div class="cat-ref-item">No subcategories found under Category:Templates.</div>';
 
       const currentStaged = (state.stagedCategories[state.selectedTitle] || []).join('\n');
+      const selectedWikitext = state.selectedTitle ? (state.wikitextByTitle.get(state.selectedTitle) || '') : '';
       const promptPreview = state.selectedTitle
-        ? buildCategorizationPrompt(state.selectedTitle, state.selectedWikitext)
+        ? buildCategorizationPrompt(state.selectedTitle, selectedWikitext)
         : 'Select a template above to generate a categorization prompt.';
 
       bodyEl.innerHTML = `
@@ -560,21 +559,17 @@
       code += '    Summary = "Update template categorization via Template Categorization Hub";\n\n';
       code += '    if (wikiNamespace == 10)\n    {\n';
 
-      if (entries.length === 0) {
-        code += '        // No staged template categories yet\n';
-      } else {
-        entries.forEach(([title, cats], idx) => {
-          const safeTitle = title.replace(/"/g, '\\"');
-          const block = isDocSubpage(title)
-            ? `<noinclude>\\n${cats.join('\\n')}\\n</noinclude>`.replace(/"/g, '\\"')
-            : `<includeonly>\\n${cats.join('\\n')}\\n</includeonly>`.replace(/"/g, '\\"');
-          const kw = idx === 0 ? 'if' : 'else if';
-          code += `        ${kw} (ArticleTitle.Equals("${safeTitle}", StringComparison.OrdinalIgnoreCase))\n`;
-          code += '        {\n';
-          code += `            ArticleText = ArticleText.TrimEnd() + "\\n\\n${block}";\n`;
-          code += '        }\n';
-        });
-      }
+      entries.forEach(([title, cats], idx) => {
+        const safeTitle = title.replace(/"/g, '\\"');
+        const block = isDocSubpage(title)
+          ? `<noinclude>\\n${cats.join('\\n')}\\n</noinclude>`.replace(/"/g, '\\"')
+          : `<includeonly>\\n${cats.join('\\n')}\\n</includeonly>`.replace(/"/g, '\\"');
+        const kw = idx === 0 ? 'if' : 'else if';
+        code += `        ${kw} (ArticleTitle.Equals("${safeTitle}", StringComparison.OrdinalIgnoreCase))\n`;
+        code += '        {\n';
+        code += `            ArticleText = ArticleText.TrimEnd() + "\\n\\n${block}";\n`;
+        code += '        }\n';
+      });
 
       code += '    }\n\n';
       code += '    return ArticleText;\n}';
@@ -608,9 +603,13 @@
         rvslots: 'main'
       });
 
+      state.wikitextByTitle.clear();
       const titleToPage = new Map();
       Object.values(pagesMap).forEach(p => {
-        if (p && p.title) titleToPage.set(p.title, p);
+        if (p && p.title) {
+          titleToPage.set(p.title, p);
+          state.wikitextByTitle.set(p.title, getRevisionText(p));
+        }
       });
 
       const allowedSet = new Set(state.templateSubcats.map(c => c.name.toLowerCase()));
@@ -624,10 +623,6 @@
       allTemplateTitles.forEach(title => {
         const pageObj = titleToPage.get(title);
         const rawCats = ((pageObj && pageObj.categories) || []).map(c => normalizeCatName(c.title));
-        const wikitext =
-          (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0].slots && pageObj.revisions[0].slots.main && pageObj.revisions[0].slots.main['*']) ||
-          (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0]['*']) ||
-          '';
 
         if (isDocSubpage(title)) {
           const hasDocCat = rawCats.some(c => c.toLowerCase() === 'template documentation');
@@ -637,11 +632,7 @@
           return;
         }
 
-        const docPageObj = titleToPage.get(`${title}/doc`);
-        const docWikitext =
-          (docPageObj && docPageObj.revisions && docPageObj.revisions[0] && docPageObj.revisions[0].slots && docPageObj.revisions[0].slots.main && docPageObj.revisions[0].slots.main['*']) ||
-          (docPageObj && docPageObj.revisions && docPageObj.revisions[0] && docPageObj.revisions[0]['*']) ||
-          '';
+        const docWikitext = state.wikitextByTitle.get(`${title}/doc`) || '';
         const docIncludeonlyCats = extractIncludeonlyCategories(docWikitext);
 
         const effectiveCats = [...rawCats];
@@ -680,11 +671,7 @@
       updateBadges();
       const currentList = state.buckets[state.activeTab];
       state.selectedTitle = currentList.length > 0 ? currentList[0].title : null;
-      if (state.selectedTitle) {
-        await selectTemplate(state.selectedTitle);
-      } else {
-        renderMonitor();
-      }
+      renderMonitor();
     }
 
     window.onload = () => {

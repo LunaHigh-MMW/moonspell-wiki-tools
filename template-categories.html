@@ -273,6 +273,12 @@
 
     const TAB_KEYS = ['uncategorized', 'nonstandard', 'docmissing', 'home'];
 
+    const IGNORED_TECHNICAL_CATS = new Set([
+      'template documentation',
+      'pages using dynamicpagelist3 parser function',
+      'pages using dynamicpagelist parser function'
+    ]);
+
     const state = {
       templateSubcats: [],
       buckets: {
@@ -642,7 +648,9 @@
           }
         });
 
-        const filteredCats = effectiveCats.filter(c => c.toLowerCase() !== 'template documentation');
+        const filteredCats = effectiveCats.filter(
+          c => !IGNORED_TECHNICAL_CATS.has(c.toLowerCase())
+        );
 
         if (isHomeTemplate(title)) {
           const hasMainPageCat = filteredCats.some(c => c.toLowerCase() === 'main page templates');

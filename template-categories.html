@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Moonspell Magic — Template Categorization Hub</title>
+  <title>Moonspell Magic — Template Doc Autofill</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="theme.css">
   <script src="config.js"></script>
@@ -97,9 +97,29 @@
       word-break: break-word;
     }
 
-    .tpl-cats {
+    .tpl-meta {
       font-size: 11px;
       color: var(--text-muted);
+    }
+
+    .options-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 11px;
+    }
+
+    .options-bar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--text);
     }
 
     .workspace-grid {
@@ -132,7 +152,7 @@
 
     .work-textarea {
       width: 100%;
-      min-height: 170px;
+      min-height: 240px;
       background: var(--panel-bg);
       border: 1px solid var(--border);
       border-radius: 4px;
@@ -148,23 +168,6 @@
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
-    }
-
-    .cat-ref-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 160px;
-      overflow-y: auto;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 10px;
-      font-size: 11px;
-    }
-
-    .cat-ref-item b {
-      color: var(--accentBright);
     }
 
     .awb-modal {
@@ -192,7 +195,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       width: 100%;
-      max-width: 820px;
+      max-width: 840px;
       height: 82vh;
       display: flex;
       flex-direction: column;
@@ -216,39 +219,35 @@
 
   <header>
     <div class="header-left">
-      <h1>Moonspell Magic — Template Categorization Hub</h1>
+      <h1>Moonspell Magic — Template Doc Autofill</h1>
       <div class="fast-links" id="tools-nav"></div>
     </div>
     <div class="header-actions">
       <button class="btn-sync" id="btn-awb" onclick="openAwbModal()">Generate AWB Code</button>
-      <button class="btn-sync primary" onclick="scanTemplateCategories()">Scan Templates</button>
+      <button class="btn-sync primary" onclick="scanTemplatesDoc()">Scan /doc Queue</button>
     </div>
   </header>
 
   <div class="hud-container">
-    <div class="hud-menu" id="cat-menu">
-      <div class="menu-item active" id="tab-uncategorized" onclick="switchCatTab('uncategorized')">
-        <span class="title">Uncategorized Templates</span>
+    <div class="hud-menu" id="doc-menu">
+      <div class="menu-item active" id="tab-missing" onclick="switchDocTab('missing')">
+        <span class="title">Missing /doc</span>
+        <span class="status-badge loading" id="badge-missing">...</span>
+      </div>
+      <div class="menu-item" id="tab-outdated" onclick="switchDocTab('outdated')">
+        <span class="title">Outdated /doc (Date Diff)</span>
+        <span class="status-badge loading" id="badge-outdated">...</span>
+      </div>
+      <div class="menu-item" id="tab-uncategorized" onclick="switchDocTab('uncategorized')">
+        <span class="title">Missing Category</span>
         <span class="status-badge loading" id="badge-uncategorized">...</span>
-      </div>
-      <div class="menu-item" id="tab-nonstandard" onclick="switchCatTab('nonstandard')">
-        <span class="title">Outside Category:Templates</span>
-        <span class="status-badge loading" id="badge-nonstandard">...</span>
-      </div>
-      <div class="menu-item" id="tab-docmissing" onclick="switchCatTab('docmissing')">
-        <span class="title">/doc Missing Doc Category</span>
-        <span class="status-badge loading" id="badge-docmissing">...</span>
-      </div>
-      <div class="menu-item" id="tab-home" onclick="switchCatTab('home')">
-        <span class="title">Main Page Templates</span>
-        <span class="status-badge loading" id="badge-home">...</span>
       </div>
     </div>
 
     <div class="hud-monitor">
-      <div class="monitor-header" id="monitor-title">Template Categorization Monitor</div>
+      <div class="monitor-header" id="monitor-title">Template Documentation Monitor</div>
       <div class="monitor-content" id="monitor-body">
-        <div class="clean-state">Scanning template categories...</div>
+        <div class="clean-state">Scanning templates and /doc subpages...</div>
       </div>
     </div>
   </div>
@@ -256,10 +255,10 @@
   <div class="awb-modal" id="awb-modal" onclick="if(event.target.id==='awb-modal')closeAwbModal()">
     <div class="awb-box">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:12px;font-weight:700;text-transform:uppercase;color:var(--accentBright);">AutoWikiBrowser C# Category Updater</span>
+        <span style="font-size:12px;font-weight:700;text-transform:uppercase;color:var(--accentBright);">AutoWikiBrowser C# /doc Writer</span>
         <button class="awb-close" onclick="closeAwbModal()">✕</button>
       </div>
-      <div style="font-size:11px;color:var(--text-muted);">Applies categories to target Template: pages (namespace 10). Paste into ProcessArticle:</div>
+      <div style="font-size:11px;color:var(--text-muted);">Writes staged /doc content to Template:<Name>/doc pages (namespace 10). Paste into ProcessArticle:</div>
       <textarea class="work-textarea" style="flex:1;min-height:0;" id="awb-output" readonly></textarea>
       <div style="display:flex;justify-content:flex-end;">
         <button class="btn-sync primary" id="btn-copy-awb" onclick="copyAwb()">Copy AWB Code</button>
@@ -271,7 +270,7 @@
     const { WIKI_BASE } = window.MM_CONFIG;
     const { fetchWiki, fetchWikiChunks, getCategoryMembers, escapeHtml, flashButtonText, renderNav } = window.MM_API;
 
-    const TAB_KEYS = ['uncategorized', 'nonstandard', 'docmissing', 'home'];
+    const TAB_KEYS = ['missing', 'outdated', 'uncategorized'];
 
     const IGNORED_TECHNICAL_CATS = new Set([
       'template documentation',
@@ -282,15 +281,16 @@
     const state = {
       templateSubcats: [],
       buckets: {
-        uncategorized: [],
-        nonstandard: [],
-        docmissing: [],
-        home: []
+        missing: [],
+        outdated: [],
+        uncategorized: []
       },
       wikitextByTitle: new Map(),
-      activeTab: 'uncategorized',
+      timestampByTitle: new Map(),
+      activeTab: 'missing',
       selectedTitle: null,
-      stagedCategories: {}
+      includeUsageSection: false,
+      stagedDocs: {}
     };
 
     function isDocSubpage(title) {
@@ -311,6 +311,16 @@
         (pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0]['*']) ||
         ''
       );
+    }
+
+    function getRevisionTimestamp(pageObj) {
+      const ts = pageObj && pageObj.revisions && pageObj.revisions[0] && pageObj.revisions[0].timestamp;
+      return ts ? Date.parse(ts) : 0;
+    }
+
+    function formatShortDate(ms) {
+      if (!ms) return 'none';
+      return new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
     }
 
     function extractIncludeonlyCategories(wikitext) {
@@ -335,22 +345,14 @@
       if (!rawContent) return 'No description set';
       const headerMatch = rawContent.match(/\{\{\s*Category header\b([\s\S]*?)\}\}/i);
       if (!headerMatch) return 'No description set';
-
-      const body = headerMatch[1];
-      const descMatch = body.match(/\|\s*description\s*=\s*([\s\S]*?)(?=\n\s*\||$)/i);
+      const descMatch = headerMatch[1].match(/\|\s*description\s*=\s*([\s\S]*?)(?=\n\s*\||$)/i);
       if (!descMatch) return 'No description set';
-
-      const cleanDesc = descMatch[1]
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      return cleanDesc || 'No description set';
+      return descMatch[1].replace(/\s+/g, ' ').trim() || 'No description set';
     }
 
     async function loadTemplateCategoryDefinitions() {
       const subcats = await getCategoryMembers('Templates', 'subcat');
       const cleanedNames = subcats.map(normalizeCatName).filter(Boolean);
-
       if (cleanedNames.length === 0) {
         state.templateSubcats = [];
         return;
@@ -407,7 +409,7 @@
       });
     }
 
-    function switchCatTab(tabKey) {
+    function switchDocTab(tabKey) {
       state.activeTab = tabKey;
       document.querySelectorAll('.menu-item').forEach(el => el.classList.remove('active'));
       const activeEl = document.getElementById(`tab-${tabKey}`);
@@ -422,70 +424,82 @@
       renderMonitor();
     }
 
-    function buildCategorizationPrompt(title, wikitext) {
+    function toggleUsageOption(checked) {
+      state.includeUsageSection = Boolean(checked);
+      renderMonitor();
+    }
+
+    function buildDocPrompt(title) {
+      const tplWikitext = state.wikitextByTitle.get(title) || '';
+      const existingDocWikitext = state.wikitextByTitle.get(`${title}/doc`) || '';
       const catCatalog = state.templateSubcats
         .map(c => `- Category:${c.name}: ${c.description}`)
         .join('\n');
 
-      if (isDocSubpage(title)) {
-        return [
-          'You are a MediaWiki template documentation assistant for the Moonspell Magic Wiki.',
-          `Review the documentation subpage "${title}" and provide the missing documentation category tag.`,
-          '',
-          'Rules:',
-          '1. Documentation subpages (/doc) must include [[Category:Template documentation]] inside <noinclude>...</noinclude>.',
-          '2. Template categories should be placed inside <includeonly>[[Category:...]]</includeonly> so they apply to the parent template.',
-          '3. Return only the recommended category markup.',
-          '',
-          'Current /doc Wikitext:',
-          '```wikitext',
-          wikitext,
-          '```'
-        ].join('\n');
-      }
+      const usageInstruction = state.includeUsageSection
+        ? 'Include an == Usage == section (such as a wikitable or usage notes) before or after == Syntax == where helpful.'
+        : 'Omit == Usage == unless the template clearly requires a table or special usage breakdown.';
 
       return [
-        'You are a MediaWiki template categorization assistant for the Moonspell Magic Wiki.',
-        `Analyze the template "${title}" and choose the most accurate category or categories from the allowed list below.`,
+        'You are a MediaWiki technical documentation generator for the Moonspell Magic Wiki.',
+        `Write or update the documentation page "${title}/doc" for "${title}".`,
         '',
         'Allowed Template Subcategories (from Category:Templates):',
         catCatalog || '- (No subcategories loaded)',
         '',
-        'Rules:',
-        '1. Prefer existing subcategories under Category:Templates.',
-        '2. Wrap category tags in <includeonly>...</includeonly> when placed in a /doc subpage.',
-        '3. If the template is a Main Page component (Moonspell/Home*), use Category:Main Page templates.',
-        '4. Return only the recommended [[Category:...]] lines and a brief 1-line reason.',
+        'Required Output Structure:',
+        '== Description ==',
+        '<clear technical description of what the template does>',
+        ...(state.includeUsageSection ? ['== Usage ==', '<usage table or notes>'] : []),
+        '== Syntax ==',
+        '<pre>{{TemplateName',
+        '| param = ',
+        '}}</pre>',
         '',
-        'Template Wikitext:',
+        '== Example ==',
+        '<pre>{{TemplateName',
+        '| param = example value',
+        '}}</pre>',
+        '',
+        '<includeonly>',
+        '[[Category:<Best Matching Subcategory from Category:Templates>]]',
+        '</includeonly><noinclude>',
+        '[[Category:Template documentation]]',
+        '</noinclude>',
+        '',
+        'Rules:',
+        '1. Write strictly in English and return raw wikitext only.',
+        '2. Choose the single best subcategory from Category:Templates for <includeonly>.',
+        '3. Always keep <noinclude>[[Category:Template documentation]]</noinclude> at the end.',
+        `4. ${usageInstruction}`,
+        '',
+        'Target Template Wikitext:',
         '```wikitext',
-        wikitext,
-        '```'
+        tplWikitext,
+        '```',
+        ...(existingDocWikitext
+          ? ['', 'Existing /doc Wikitext (update to match current template):', '```wikitext', existingDocWikitext, '```']
+          : [])
       ].join('\n');
     }
 
-    function copyPrompt(btn) {
+    function copyDocPrompt(btn) {
       if (!state.selectedTitle) return;
-      const wikitext = state.wikitextByTitle.get(state.selectedTitle) || '';
-      const promptText = buildCategorizationPrompt(state.selectedTitle, wikitext);
-      navigator.clipboard.writeText(promptText).then(() => {
+      navigator.clipboard.writeText(buildDocPrompt(state.selectedTitle)).then(() => {
         flashButtonText(btn, 'Prompt Copied!');
       });
     }
 
-    function stageSelectedCategories() {
+    function stageDocContent() {
       if (!state.selectedTitle) return;
-      const inputEl = document.getElementById('staged-cats-input');
+      const inputEl = document.getElementById('staged-doc-input');
       if (!inputEl) return;
-      const lines = inputEl.value
-        .split('\n')
-        .map(l => l.trim())
-        .filter(Boolean)
-        .map(l => {
-          const clean = l.replace(/^\[\[|\]\]$/g, '').replace(/^Category:/i, '').trim();
-          return `[[Category:${clean}]]`;
-        });
-      state.stagedCategories[state.selectedTitle] = [...new Set(lines)];
+      const val = inputEl.value.trim();
+      if (!val) {
+        delete state.stagedDocs[state.selectedTitle];
+      } else {
+        state.stagedDocs[state.selectedTitle] = val;
+      }
       renderMonitor();
     }
 
@@ -495,12 +509,11 @@
       const items = state.buckets[state.activeTab] || [];
 
       const titlesMap = {
-        uncategorized: `Uncategorized Templates (${items.length})`,
-        nonstandard: `Templates Missing Category:Templates Subcategory (${items.length})`,
-        docmissing: `/doc Pages Missing Category:Template documentation (${items.length})`,
-        home: `Main Page Templates (${items.length})`
+        missing: `Templates Missing /doc (${items.length})`,
+        outdated: `Templates with Outdated /doc (${items.length})`,
+        uncategorized: `Templates Missing Category (${items.length})`
       };
-      titleEl.textContent = titlesMap[state.activeTab] || 'Template Categorization Monitor';
+      titleEl.textContent = titlesMap[state.activeTab] || 'Template Documentation Monitor';
 
       if (items.length === 0) {
         bodyEl.innerHTML = '<div class="clean-state"><div class="icon">✓</div>No templates in this queue.</div>';
@@ -509,49 +522,47 @@
 
       const cardsHtml = items.map(item => {
         const isSelected = state.selectedTitle === item.title;
-        const stagedCount = (state.stagedCategories[item.title] || []).length;
-        const catsText = item.categories.length > 0 ? item.categories.join(', ') : 'No categories';
+        const isStaged = Boolean(state.stagedDocs[item.title]);
         const safeJsArg = escapeHtml(JSON.stringify(item.title));
         return `
           <div class="tpl-card ${isSelected ? 'selected' : ''}" onclick='selectTemplate(${safeJsArg})'>
-            <div class="tpl-name">${escapeHtml(item.title)}</div>
-            <div class="tpl-cats">${escapeHtml(catsText)}${stagedCount ? ` • Staged: ${stagedCount}` : ''}</div>
+            <div class="tpl-name">${escapeHtml(item.title)}${isStaged ? ' [STAGED]' : ''}</div>
+            <div class="tpl-meta">${escapeHtml(item.meta)}</div>
           </div>
         `;
       }).join('');
 
-      const catalogHtml = state.templateSubcats.map(c =>
-        `<div class="cat-ref-item"><b>Category:${escapeHtml(c.name)}</b> — ${escapeHtml(c.description)}</div>`
-      ).join('') || '<div class="cat-ref-item">No subcategories found under Category:Templates.</div>';
-
-      const currentStaged = (state.stagedCategories[state.selectedTitle] || []).join('\n');
-      const selectedWikitext = state.selectedTitle ? (state.wikitextByTitle.get(state.selectedTitle) || '') : '';
-      const promptPreview = state.selectedTitle
-        ? buildCategorizationPrompt(state.selectedTitle, selectedWikitext)
-        : 'Select a template above to generate a categorization prompt.';
+      const promptText = state.selectedTitle
+        ? buildDocPrompt(state.selectedTitle)
+        : 'Select a template above to generate a /doc prompt.';
+      const stagedValue = state.selectedTitle ? (state.stagedDocs[state.selectedTitle] || '') : '';
+      const docPageTitle = state.selectedTitle ? `${state.selectedTitle}/doc` : '';
 
       bodyEl.innerHTML = `
         <div class="template-list">${cardsHtml}</div>
-        <div>
-          <div class="work-title" style="margin-bottom:6px;"><span>Reference: Category:Templates Subcategories (${state.templateSubcats.length})</span></div>
-          <div class="cat-ref-list">${catalogHtml}</div>
+        <div class="options-bar">
+          <label>
+            <input type="checkbox" ${state.includeUsageSection ? 'checked' : ''} onchange="toggleUsageOption(this.checked)">
+            <span>Include == Usage == section in prompt</span>
+          </label>
+          ${state.selectedTitle ? `<a href="${WIKI_BASE + encodeURIComponent(state.selectedTitle)}" target="_blank" style="color:var(--accentBright);">Open Template</a>` : ''}
+          ${docPageTitle ? `<a href="${WIKI_BASE + encodeURIComponent(docPageTitle)}" target="_blank" style="color:var(--accentBright);">Open /doc</a>` : ''}
         </div>
         <div class="workspace-grid">
           <div class="work-box">
             <div class="work-title">
-              <span>AI Categorization Prompt</span>
-              <button class="btn-copy" onclick="copyPrompt(this)">Copy Prompt</button>
+              <span>AI /doc Generation Prompt</span>
+              <button class="btn-copy" onclick="copyDocPrompt(this)">Copy Prompt</button>
             </div>
-            <textarea class="work-textarea" readonly>${escapeHtml(promptPreview)}</textarea>
+            <textarea class="work-textarea" readonly>${escapeHtml(promptText)}</textarea>
           </div>
           <div class="work-box">
             <div class="work-title">
-              <span>Stage Categories for ${escapeHtml(state.selectedTitle || 'Template')}</span>
+              <span>Staged /doc Wikitext (${escapeHtml(docPageTitle || 'None')})</span>
             </div>
-            <textarea class="work-textarea" id="staged-cats-input" placeholder="Paste suggested [[Category:...]] lines here...">${escapeHtml(currentStaged)}</textarea>
+            <textarea class="work-textarea" id="staged-doc-input" placeholder="Paste generated /doc wikitext here...">${escapeHtml(stagedValue)}</textarea>
             <div class="work-actions">
-              <button class="btn-sync primary" onclick="stageSelectedCategories()">Save to AWB Queue</button>
-              <a href="${state.selectedTitle ? WIKI_BASE + encodeURIComponent(state.selectedTitle) : WIKI_BASE}" target="_blank" class="btn-sync">Open on Wiki</a>
+              <button class="btn-sync primary" onclick="stageDocContent()">Save to AWB /doc Queue</button>
             </div>
           </div>
         </div>
@@ -559,21 +570,19 @@
     }
 
     function openAwbModal() {
-      const entries = Object.entries(state.stagedCategories).filter(([, cats]) => cats.length > 0);
+      const entries = Object.entries(state.stagedDocs).filter(([, text]) => text && text.trim());
       let code = 'public string ProcessArticle(string ArticleText, string ArticleTitle, int wikiNamespace, out string Summary, out bool Skip)\n{\n';
       code += '    Skip = false;\n';
-      code += '    Summary = "Update template categorization via Template Categorization Hub";\n\n';
+      code += '    Summary = "Create or update template /doc via Template Doc Autofill";\n\n';
       code += '    if (wikiNamespace == 10)\n    {\n';
 
-      entries.forEach(([title, cats], idx) => {
-        const safeTitle = title.replace(/"/g, '\\"');
-        const block = isDocSubpage(title)
-          ? `<noinclude>\\n${cats.join('\\n')}\\n</noinclude>`.replace(/"/g, '\\"')
-          : `<includeonly>\\n${cats.join('\\n')}\\n</includeonly>`.replace(/"/g, '\\"');
+      entries.forEach(([tplTitle, docText], idx) => {
+        const docTarget = `${tplTitle}/doc`.replace(/"/g, '\\"');
+        const escapedDoc = docText.replace(/\r\n/g, '\n').replace(/"/g, '\\"').replace(/\n/g, '\\r\\n');
         const kw = idx === 0 ? 'if' : 'else if';
-        code += `        ${kw} (ArticleTitle.Equals("${safeTitle}", StringComparison.OrdinalIgnoreCase))\n`;
+        code += `        ${kw} (ArticleTitle.Equals("${docTarget}", StringComparison.OrdinalIgnoreCase))\n`;
         code += '        {\n';
-        code += `            ArticleText = ArticleText.TrimEnd() + "\\n\\n${block}";\n`;
+        code += `            ArticleText = "${escapedDoc}";\n`;
         code += '        }\n';
       });
 
@@ -595,9 +604,9 @@
       navigator.clipboard.writeText(el.value).then(() => flashButtonText(btn, 'Copied!'));
     }
 
-    async function scanTemplateCategories() {
-      document.getElementById('monitor-title').textContent = 'Scanning Template Categories...';
-      document.getElementById('monitor-body').innerHTML = '<div class="clean-state">Loading Category:Templates hierarchy and Template: namespace...</div>';
+    async function scanTemplatesDoc() {
+      document.getElementById('monitor-title').textContent = 'Scanning Templates & /doc...';
+      document.getElementById('monitor-body').innerHTML = '<div class="clean-state">Checking /doc presence, revision timestamps, and categories...</div>';
 
       await loadTemplateCategoryDefinitions();
       const allTemplateTitles = await getAllTemplateTitles();
@@ -605,86 +614,83 @@
         action: 'query',
         prop: 'categories|revisions',
         cllimit: 50,
-        rvprop: 'content',
+        rvprop: 'content|timestamp',
         rvslots: 'main'
       });
 
       state.wikitextByTitle.clear();
+      state.timestampByTitle.clear();
       const titleToPage = new Map();
+
       Object.values(pagesMap).forEach(p => {
         if (p && p.title) {
           titleToPage.set(p.title, p);
           state.wikitextByTitle.set(p.title, getRevisionText(p));
+          state.timestampByTitle.set(p.title, getRevisionTimestamp(p));
         }
       });
 
       const allowedSet = new Set(state.templateSubcats.map(c => c.name.toLowerCase()));
-      allowedSet.add('main page templates');
-
+      const missing = [];
+      const outdated = [];
       const uncategorized = [];
-      const nonstandard = [];
-      const docmissing = [];
-      const home = [];
 
       allTemplateTitles.forEach(title => {
-        const pageObj = titleToPage.get(title);
-        const rawCats = ((pageObj && pageObj.categories) || []).map(c => normalizeCatName(c.title));
+        if (isDocSubpage(title) || isHomeTemplate(title)) return;
 
-        if (isDocSubpage(title)) {
-          const hasDocCat = rawCats.some(c => c.toLowerCase() === 'template documentation');
-          if (!hasDocCat) {
-            docmissing.push({ title, categories: rawCats });
-          }
-          return;
+        const pageObj = titleToPage.get(title);
+        const docTitle = `${title}/doc`;
+        const hasDoc = titleToPage.has(docTitle);
+
+        const tplTs = state.timestampByTitle.get(title) || 0;
+        const docTs = state.timestampByTitle.get(docTitle) || 0;
+        const docWikitext = state.wikitextByTitle.get(docTitle) || '';
+
+        if (!hasDoc) {
+          missing.push({
+            title,
+            meta: `No /doc • Updated ${formatShortDate(tplTs)}`
+          });
+        } else if (tplTs > docTs) {
+          outdated.push({
+            title,
+            meta: `Tpl: ${formatShortDate(tplTs)} > /doc: ${formatShortDate(docTs)}`
+          });
         }
 
-        const docWikitext = state.wikitextByTitle.get(`${title}/doc`) || '';
+        const rawCats = ((pageObj && pageObj.categories) || []).map(c => normalizeCatName(c.title));
         const docIncludeonlyCats = extractIncludeonlyCategories(docWikitext);
-
-        const effectiveCats = [...rawCats];
+        const combinedCats = [...rawCats];
         docIncludeonlyCats.forEach(cat => {
-          if (!effectiveCats.some(existing => existing.toLowerCase() === cat.toLowerCase())) {
-            effectiveCats.push(cat);
+          if (!combinedCats.some(existing => existing.toLowerCase() === cat.toLowerCase())) {
+            combinedCats.push(cat);
           }
         });
 
-        const filteredCats = effectiveCats.filter(
-          c => !IGNORED_TECHNICAL_CATS.has(c.toLowerCase())
-        );
+        const cleanCats = combinedCats.filter(c => !IGNORED_TECHNICAL_CATS.has(c.toLowerCase()));
+        const hasAllowedCat = cleanCats.some(c => allowedSet.has(c.toLowerCase()));
 
-        if (isHomeTemplate(title)) {
-          const hasMainPageCat = filteredCats.some(c => c.toLowerCase() === 'main page templates');
-          if (!hasMainPageCat) {
-            home.push({ title, categories: filteredCats });
-          }
-          return;
-        }
-
-        if (filteredCats.length === 0) {
-          uncategorized.push({ title, categories: filteredCats });
-          return;
-        }
-
-        const hasAllowedSubcat = filteredCats.some(c => allowedSet.has(c.toLowerCase()));
-        if (!hasAllowedSubcat) {
-          nonstandard.push({ title, categories: filteredCats });
+        if (!hasAllowedCat) {
+          uncategorized.push({
+            title,
+            meta: cleanCats.length > 0 ? `Cats: ${cleanCats.join(', ')}` : 'No template category'
+          });
         }
       });
 
+      state.buckets.missing = missing;
+      state.buckets.outdated = outdated;
       state.buckets.uncategorized = uncategorized;
-      state.buckets.nonstandard = nonstandard;
-      state.buckets.docmissing = docmissing;
-      state.buckets.home = home;
 
       updateBadges();
-      const currentList = state.buckets[state.activeTab];
-      state.selectedTitle = currentList.length > 0 ? currentList[0].title : null;
+      const list = state.buckets[state.activeTab] || [];
+      state.selectedTitle = list.length > 0 ? list[0].title : null;
       renderMonitor();
     }
 
     window.onload = () => {
       renderNav('tools-nav');
-      scanTemplateCategories();
+      scanTemplatesDoc();
     };
   </script>
 </body>

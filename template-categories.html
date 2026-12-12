@@ -119,6 +119,23 @@
       font-size: 11px;
     }
 
+    .shared-notice {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .shared-notice .muted {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
     .workspace-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -439,7 +456,6 @@
     function buildDocPrompt(title) {
       const tplWikitext = state.wikitextByTitle.get(title) || '';
       const existingDocWikitext = state.wikitextByTitle.get(`${title}/doc`) || '';
-      const sharedDocTarget = extractSharedDocTarget(tplWikitext);
       const catCatalog = state.templateSubcats
         .map(c => `- Category:${c.name}: ${c.description}`)
         .join('\n');
@@ -447,9 +463,6 @@
       return [
         'You are a MediaWiki technical documentation generator for the Moonspell Magic Wiki.',
         `Write or update the documentation page "${title}/doc" for "${title}".`,
-        ...(sharedDocTarget
-          ? [`Note: This template currently delegates documentation via {{Documentation|${sharedDocTarget}}}. Keep behavior aligned with that shared documentation target.`]
-          : []),
         '',
         'Allowed Template Subcategories (from Category:Templates):',
         catCatalog || '- (No subcategories loaded)',
@@ -541,14 +554,34 @@
         `;
       }).join('');
 
+      const sharedTarget = state.selectedTitle
+        ? extractSharedDocTarget(state.wikitextByTitle.get(state.selectedTitle) || '')
+        : '';
+
+      if (state.activeTab === 'shared') {
+        const tplWiki = state.selectedTitle ? (state.wikitextByTitle.get(state.selectedTitle) || '') : '';
+        bodyEl.innerHTML = `
+          <div class="template-list">${cardsHtml}</div>
+          ${state.selectedTitle ? `
+            <div class="links-bar">
+              <a href="${WIKI_BASE + encodeURIComponent(state.selectedTitle)}" target="_blank" style="color:var(--accentBright);">Open Template</a>
+              ${sharedTarget ? `<a href="${WIKI_BASE + encodeURIComponent(sharedTarget)}" target="_blank" style="color:var(--accentBright);">Open Shared Doc (${escapeHtml(sharedTarget)})</a>` : ''}
+            </div>
+            <div class="shared-notice">
+              <div><b>${escapeHtml(state.selectedTitle)}</b> uses shared documentation: <b>${escapeHtml(sharedTarget || 'Linked target')}</b>.</div>
+              <div class="muted">Core/platform-style templates with shared documentation are excluded from automated AI /doc generation.</div>
+              <textarea class="work-textarea" readonly>${escapeHtml(tplWiki)}</textarea>
+            </div>
+          ` : ''}
+        `;
+        return;
+      }
+
       const promptText = state.selectedTitle
         ? buildDocPrompt(state.selectedTitle)
         : 'Select a template above to generate a /doc prompt.';
       const stagedValue = state.selectedTitle ? (state.stagedDocs[state.selectedTitle] || '') : '';
       const docPageTitle = state.selectedTitle ? `${state.selectedTitle}/doc` : '';
-      const sharedTarget = state.selectedTitle
-        ? extractSharedDocTarget(state.wikitextByTitle.get(state.selectedTitle) || '')
-        : '';
 
       bodyEl.innerHTML = `
         <div class="template-list">${cardsHtml}</div>
@@ -556,7 +589,6 @@
           <div class="links-bar">
             <a href="${WIKI_BASE + encodeURIComponent(state.selectedTitle)}" target="_blank" style="color:var(--accentBright);">Open Template</a>
             <a href="${WIKI_BASE + encodeURIComponent(docPageTitle)}" target="_blank" style="color:var(--accentBright);">Open /doc</a>
-            ${sharedTarget ? `<a href="${WIKI_BASE + encodeURIComponent(sharedTarget)}" target="_blank" style="color:var(--accentBright);">Shared Doc (${escapeHtml(sharedTarget)})</a>` : ''}
           </div>
         ` : ''}
         <div class="workspace-grid">
@@ -691,7 +723,7 @@
         const cleanCats = combinedCats.filter(c => !IGNORED_TECHNICAL_CATS.has(c.toLowerCase()));
         const hasAllowedCat = cleanCats.some(c => allowedSet.has(c.toLowerCase()));
 
-        if (!hasAllowedCat) {
+        if (!hasAllowedCat && !sharedDocTarget) {
           uncategorized.push({
             title,
             meta: cleanCats.length > 0 ? `Cats: ${cleanCats.join(', ')}` : 'No template category'

@@ -53,6 +53,11 @@
       background: rgba(0, 230, 118, 0.12);
     }
 
+    .status-badge.shared {
+      color: var(--accentBright);
+      background: rgba(118, 88, 172, 0.18);
+    }
+
     .status-badge.loading {
       color: var(--accentSmall);
       background: none;
@@ -102,7 +107,7 @@
       color: var(--text-muted);
     }
 
-    .options-bar {
+    .links-bar {
       display: flex;
       align-items: center;
       gap: 14px;
@@ -110,16 +115,8 @@
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 6px;
-      padding: 10px 12px;
+      padding: 8px 12px;
       font-size: 11px;
-    }
-
-    .options-bar label {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      color: var(--text);
     }
 
     .workspace-grid {
@@ -238,6 +235,10 @@
         <span class="title">Outdated /doc (Date Diff)</span>
         <span class="status-badge loading" id="badge-outdated">...</span>
       </div>
+      <div class="menu-item" id="tab-shared" onclick="switchDocTab('shared')">
+        <span class="title">Shared / Linked Doc</span>
+        <span class="status-badge loading" id="badge-shared">...</span>
+      </div>
       <div class="menu-item" id="tab-uncategorized" onclick="switchDocTab('uncategorized')">
         <span class="title">Missing Category</span>
         <span class="status-badge loading" id="badge-uncategorized">...</span>
@@ -270,7 +271,7 @@
     const { WIKI_BASE } = window.MM_CONFIG;
     const { fetchWiki, fetchWikiChunks, getCategoryMembers, escapeHtml, flashButtonText, renderNav } = window.MM_API;
 
-    const TAB_KEYS = ['missing', 'outdated', 'uncategorized'];
+    const TAB_KEYS = ['missing', 'outdated', 'shared', 'uncategorized'];
 
     const IGNORED_TECHNICAL_CATS = new Set([
       'template documentation',
@@ -283,13 +284,13 @@
       buckets: {
         missing: [],
         outdated: [],
+        shared: [],
         uncategorized: []
       },
       wikitextByTitle: new Map(),
       timestampByTitle: new Map(),
       activeTab: 'missing',
       selectedTitle: null,
-      includeUsageSection: false,
       stagedDocs: {}
     };
 
@@ -299,6 +300,13 @@
 
     function isHomeTemplate(title) {
       return /^Template:Moonspell\/Home/i.test(title.trim());
+    }
+
+    function extractSharedDocTarget(wikitext) {
+      if (!wikitext) return '';
+      const cleaned = wikitext.replace(/<!--[\s\S]*?-->/g, '');
+      const match = cleaned.match(/\{\{\s*[Dd]ocumentation\s*\|\s*([^}\n]+)\}\}/);
+      return match ? match[1].trim() : '';
     }
 
     function normalizeCatName(catTitle) {
@@ -405,7 +413,11 @@
         const badge = document.getElementById(`badge-${key}`);
         if (!badge) return;
         badge.textContent = String(count);
-        badge.className = count === 0 ? 'status-badge ok' : 'status-badge';
+        if (key === 'shared') {
+          badge.className = count === 0 ? 'status-badge ok' : 'status-badge shared';
+        } else {
+          badge.className = count === 0 ? 'status-badge ok' : 'status-badge';
+        }
       });
     }
 
@@ -424,33 +436,28 @@
       renderMonitor();
     }
 
-    function toggleUsageOption(checked) {
-      state.includeUsageSection = Boolean(checked);
-      renderMonitor();
-    }
-
     function buildDocPrompt(title) {
       const tplWikitext = state.wikitextByTitle.get(title) || '';
       const existingDocWikitext = state.wikitextByTitle.get(`${title}/doc`) || '';
+      const sharedDocTarget = extractSharedDocTarget(tplWikitext);
       const catCatalog = state.templateSubcats
         .map(c => `- Category:${c.name}: ${c.description}`)
         .join('\n');
 
-      const usageInstruction = state.includeUsageSection
-        ? 'Include an == Usage == section (such as a wikitable or usage notes) before or after == Syntax == where helpful.'
-        : 'Omit == Usage == unless the template clearly requires a table or special usage breakdown.';
-
       return [
         'You are a MediaWiki technical documentation generator for the Moonspell Magic Wiki.',
         `Write or update the documentation page "${title}/doc" for "${title}".`,
+        ...(sharedDocTarget
+          ? [`Note: This template currently delegates documentation via {{Documentation|${sharedDocTarget}}}. Keep behavior aligned with that shared documentation target.`]
+          : []),
         '',
         'Allowed Template Subcategories (from Category:Templates):',
         catCatalog || '- (No subcategories loaded)',
         '',
-        'Required Output Structure:',
+        'Required Structure:',
         '== Description ==',
         '<clear technical description of what the template does>',
-        ...(state.includeUsageSection ? ['== Usage ==', '<usage table or notes>'] : []),
+        '[OPTIONAL == Usage ==]',
         '== Syntax ==',
         '<pre>{{TemplateName',
         '| param = ',
@@ -462,16 +469,17 @@
         '}}</pre>',
         '',
         '<includeonly>',
-        '[[Category:<Best Matching Subcategory from Category:Templates>]]',
+        '[[Category:<Best Category:Templates Matching Subcategory from>]]',
         '</includeonly><noinclude>',
         '[[Category:Template documentation]]',
         '</noinclude>',
         '',
         'Rules:',
-        '1. Write strictly in English and return raw wikitext only.',
-        '2. Choose the single best subcategory from Category:Templates for <includeonly>.',
-        '3. Always keep <noinclude>[[Category:Template documentation]]</noinclude> at the end.',
-        `4. ${usageInstruction}`,
+        '1. Write strictly in English.',
+        '2. Output your ENTIRE response inside a single fenced code block (```wikitext ... ```) with no text outside the code block.',
+        '3. Decide yourself whether to include an == Usage == section: include it ONLY when needed to clearly demonstrate changes in template behavior or states across parameters that are not already covered by == Syntax ==, == Example ==, and existing <templatedata> (for example, a visual wikitable of modes or parameter behaviors). Otherwise omit == Usage == completely.',
+        '4. Choose the single best subcategory from Category:Templates for <includeonly>.',
+        '5. Always end with <includeonly>[[Category:...]]</includeonly><noinclude>[[Category:Template documentation]]</noinclude>.',
         '',
         'Target Template Wikitext:',
         '```wikitext',
@@ -511,6 +519,7 @@
       const titlesMap = {
         missing: `Templates Missing /doc (${items.length})`,
         outdated: `Templates with Outdated /doc (${items.length})`,
+        shared: `Templates Using Shared / Linked Doc (${items.length})`,
         uncategorized: `Templates Missing Category (${items.length})`
       };
       titleEl.textContent = titlesMap[state.activeTab] || 'Template Documentation Monitor';
@@ -537,17 +546,19 @@
         : 'Select a template above to generate a /doc prompt.';
       const stagedValue = state.selectedTitle ? (state.stagedDocs[state.selectedTitle] || '') : '';
       const docPageTitle = state.selectedTitle ? `${state.selectedTitle}/doc` : '';
+      const sharedTarget = state.selectedTitle
+        ? extractSharedDocTarget(state.wikitextByTitle.get(state.selectedTitle) || '')
+        : '';
 
       bodyEl.innerHTML = `
         <div class="template-list">${cardsHtml}</div>
-        <div class="options-bar">
-          <label>
-            <input type="checkbox" ${state.includeUsageSection ? 'checked' : ''} onchange="toggleUsageOption(this.checked)">
-            <span>Include == Usage == section in prompt</span>
-          </label>
-          ${state.selectedTitle ? `<a href="${WIKI_BASE + encodeURIComponent(state.selectedTitle)}" target="_blank" style="color:var(--accentBright);">Open Template</a>` : ''}
-          ${docPageTitle ? `<a href="${WIKI_BASE + encodeURIComponent(docPageTitle)}" target="_blank" style="color:var(--accentBright);">Open /doc</a>` : ''}
-        </div>
+        ${state.selectedTitle ? `
+          <div class="links-bar">
+            <a href="${WIKI_BASE + encodeURIComponent(state.selectedTitle)}" target="_blank" style="color:var(--accentBright);">Open Template</a>
+            <a href="${WIKI_BASE + encodeURIComponent(docPageTitle)}" target="_blank" style="color:var(--accentBright);">Open /doc</a>
+            ${sharedTarget ? `<a href="${WIKI_BASE + encodeURIComponent(sharedTarget)}" target="_blank" style="color:var(--accentBright);">Shared Doc (${escapeHtml(sharedTarget)})</a>` : ''}
+          </div>
+        ` : ''}
         <div class="workspace-grid">
           <div class="work-box">
             <div class="work-title">
@@ -606,7 +617,7 @@
 
     async function scanTemplatesDoc() {
       document.getElementById('monitor-title').textContent = 'Scanning Templates & /doc...';
-      document.getElementById('monitor-body').innerHTML = '<div class="clean-state">Checking /doc presence, revision timestamps, and categories...</div>';
+      document.getElementById('monitor-body').innerHTML = '<div class="clean-state">Checking /doc presence, shared docs, revision timestamps, and categories...</div>';
 
       await loadTemplateCategoryDefinitions();
       const allTemplateTitles = await getAllTemplateTitles();
@@ -633,28 +644,38 @@
       const allowedSet = new Set(state.templateSubcats.map(c => c.name.toLowerCase()));
       const missing = [];
       const outdated = [];
+      const shared = [];
       const uncategorized = [];
 
       allTemplateTitles.forEach(title => {
         if (isDocSubpage(title) || isHomeTemplate(title)) return;
 
         const pageObj = titleToPage.get(title);
+        const tplWikitext = state.wikitextByTitle.get(title) || '';
         const docTitle = `${title}/doc`;
         const hasDoc = titleToPage.has(docTitle);
+        const sharedDocTarget = extractSharedDocTarget(tplWikitext);
 
         const tplTs = state.timestampByTitle.get(title) || 0;
         const docTs = state.timestampByTitle.get(docTitle) || 0;
         const docWikitext = state.wikitextByTitle.get(docTitle) || '';
 
-        if (!hasDoc) {
+        if (hasDoc) {
+          if (tplTs > docTs) {
+            outdated.push({
+              title,
+              meta: `Tpl: ${formatShortDate(tplTs)} > /doc: ${formatShortDate(docTs)}`
+            });
+          }
+        } else if (sharedDocTarget) {
+          shared.push({
+            title,
+            meta: `Shared: ${sharedDocTarget} • Updated ${formatShortDate(tplTs)}`
+          });
+        } else {
           missing.push({
             title,
             meta: `No /doc • Updated ${formatShortDate(tplTs)}`
-          });
-        } else if (tplTs > docTs) {
-          outdated.push({
-            title,
-            meta: `Tpl: ${formatShortDate(tplTs)} > /doc: ${formatShortDate(docTs)}`
           });
         }
 
@@ -680,6 +701,7 @@
 
       state.buckets.missing = missing;
       state.buckets.outdated = outdated;
+      state.buckets.shared = shared;
       state.buckets.uncategorized = uncategorized;
 
       updateBadges();
